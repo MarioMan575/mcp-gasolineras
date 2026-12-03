@@ -1,0 +1,167 @@
+"""Lógica de negocio: buscar lugares por nombre y encontrar las gasolineras más baratas.
+
+Usa `ClienteCarburantes` para obtener datos, pero no sabe nada de HTTP ni de MCP.
+"""
+
+import difflib
+import re
+import unicodedata
+from collections.abc import Iterable
+from datetime import datetime
+from typing import TypeVar
+
+from pydantic import BaseModel, ConfigDict
+
+from mcp_gasolineras.cliente_api import ClienteCarburantes
+from mcp_gasolineras.modelos import Combustible, Gasolinera, Municipio, Provincia
+
+LIMITE_MAXIMO = 20
+
+# "Lugar" es Provincia o Municipio: buscar_por_nombre devuelve el mismo tipo que recibe.
+Lugar = TypeVar("Lugar", Provincia, Municipio)
+
+
+class LugarNoEncontrado(Exception):
+    """No existe una provincia o municipio con ese nombre."""
+
+
+class ResultadoBusqueda(BaseModel):
+    """Lo que devolvemos al buscar las gasolineras más baratas."""
+
+    model_config = ConfigDict(frozen=True)
+
+    zona: str  # p. ej. "Madrid (MADRID)" o "provincia de MADRID"
+    combustible: Combustible
+    actualizado: datetime  # cuándo actualizó el Ministerio los precios
+    total_gasolineras: int  # cuántas venden ese carburante en la zona
+    gasolineras: list[Gasolinera]  # las más baratas, ordenadas de menor a mayor precio
+
+
+# ---------------------------------------------------------------------------
+# Funciones puras (sin red): fáciles de probar con tests
+# ---------------------------------------------------------------------------
+def normalizar(texto: str) -> str:
+    """Quita tildes, pasa a minúsculas y une espacios: "  Alcalá  de HENARES" -> "alcala de henares"."""
+    sin_tildes = "".join(
+        c for c in unicodedata.normalize("NFD", texto) if unicodedata.category(c) != "Mn"
+    )
+    return " ".join(sin_tildes.casefold().split())
+
+
+_ARTICULO_FINAL = re.compile(r"^(?P<base>.+?)\s*\((?P<articulo>[^)]+)\)$")
+
+
+def variantes_nombre(nombre_oficial: str) -> set[str]:
+    """Formas en que alguien puede escribir un nombre oficial de la API.
+
+    "Rozas de Madrid (Las)" -> {"rozas de madrid (las)", "rozas de madrid", "las rozas de madrid"}
+    "VALENCIA / VALÈNCIA"   -> {..., "valencia"}
+    "Alcúdia (l')"          -> {..., "l'alcudia"}
+    """
+    variantes: set[str] = set()
+    for parte in nombre_oficial.split("/"):  # nombres bilingües
+        parte = parte.strip()
+        variantes.add(normalizar(parte))
+        coincidencia = _ARTICULO_FINAL.match(parte)
+        if coincidencia:
+            base, articulo = coincidencia["base"], coincidencia["articulo"]
+            separador = "" if articulo.endswith("'") else " "
+            variantes.add(normalizar(base))
+            variantes.add(normalizar(f"{articulo}{separador}{base}"))
+    return variantes
+
+
+def buscar_por_nombre(nombre: str, candidatos: Iterable[Lugar]) -> Lugar:
+    """Busca un lugar por nombre ignorando tildes, mayúsculas y la posición del artículo."""
+    buscado = normalizar(nombre)
+    indice: dict[str, Lugar] = {}
+    for candidato in candidatos:
+        for variante in variantes_nombre(candidato.nombre):
+            indice.setdefault(variante, candidato)
+
+    # 1. Coincidencia exacta: "alcala de henares"
+    if buscado in indice:
+        return indice[buscado]
+
+    # 2. Nombre abreviado: "las rozas" -> "las rozas de madrid" (solo si no hay ambigüedad)
+    por_prefijo = {c.nombre: c for v, c in indice.items() if v.startswith(buscado + " ")}
+    if len(por_prefijo) == 1:
+        return next(iter(por_prefijo.values()))
+    if len(por_prefijo) > 1:
+        opciones = ", ".join(sorted(por_prefijo)[:5])
+        raise LugarNoEncontrado(f"'{nombre}' es ambiguo. ¿Cuál de estos?: {opciones}")
+
+    # 3. Errata: sugerir nombres parecidos
+    parecidos = difflib.get_close_matches(buscado, indice.keys(), n=3, cutoff=0.75)
+    sugerencias = sorted({indice[p].nombre for p in parecidos})
+    mensaje = f"No se encontró '{nombre}'."
+    if sugerencias:
+        mensaje += f" ¿Quizás quisiste decir: {', '.join(sugerencias)}?"
+    raise LugarNoEncontrado(mensaje)
+
+
+def ordenar_por_precio(
+    gasolineras: Iterable[Gasolinera], combustible: Combustible
+) -> list[Gasolinera]:
+    """Gasolineras que venden ese carburante, de la más barata a la más cara."""
+    con_precio = [g for g in gasolineras if g.precio(combustible) is not None]
+    return sorted(con_precio, key=lambda g: g.precio(combustible))
+
+
+# ---------------------------------------------------------------------------
+# Servicio (usa la API a través del cliente)
+# ---------------------------------------------------------------------------
+class ServicioGasolineras:
+    """Punto de entrada de la lógica de negocio que usarán las tools MCP."""
+
+    def __init__(self, cliente: ClienteCarburantes) -> None:
+        self._cliente = cliente
+        # Caché en memoria: provincias y municipios casi nunca cambian.
+        # Los precios NO se cachean: cambian varias veces al día.
+        self._provincias: list[Provincia] | None = None
+        self._municipios: dict[str, list[Municipio]] = {}
+
+    async def provincias(self) -> list[Provincia]:
+        if self._provincias is None:
+            self._provincias = await self._cliente.obtener_provincias()
+        return self._provincias
+
+    async def municipios(self, id_provincia: str) -> list[Municipio]:
+        if id_provincia not in self._municipios:
+            self._municipios[id_provincia] = await self._cliente.obtener_municipios(id_provincia)
+        return self._municipios[id_provincia]
+
+    async def buscar_provincia(self, nombre: str) -> Provincia:
+        return buscar_por_nombre(nombre, await self.provincias())
+
+    async def buscar_municipio(self, nombre: str, provincia: str) -> Municipio:
+        prov = await self.buscar_provincia(provincia)
+        return buscar_por_nombre(nombre, await self.municipios(prov.id))
+
+    async def mas_baratas(
+        self,
+        combustible: Combustible,
+        provincia: str,
+        municipio: str | None = None,
+        limite: int = 5,
+    ) -> ResultadoBusqueda:
+        """Las gasolineras más baratas de un municipio, o de toda la provincia si no se indica municipio."""
+        limite = max(1, min(limite, LIMITE_MAXIMO))
+
+        if municipio:
+            muni = await self.buscar_municipio(municipio, provincia)
+            respuesta = await self._cliente.precios_por_municipio(muni.id)
+            zona = f"{muni.nombre} ({muni.provincia})"
+        else:
+            prov = await self.buscar_provincia(provincia)
+            respuesta = await self._cliente.precios_por_provincia(prov.id)
+            zona = f"provincia de {prov.nombre}"
+
+        ordenadas = ordenar_por_precio(respuesta.gasolineras, combustible)
+        return ResultadoBusqueda(
+            zona=zona,
+            combustible=combustible,
+            actualizado=respuesta.fecha,
+            total_gasolineras=len(ordenadas),
+            gasolineras=ordenadas[:limite],
+        )
