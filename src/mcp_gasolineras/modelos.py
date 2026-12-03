@@ -37,12 +37,11 @@ Coordenada = Annotated[float, BeforeValidator(_numero_es)]
 # Tipos de carburante
 # ---------------------------------------------------------------------------
 class Combustible(StrEnum):
-    """Carburantes que soporta el servidor.
+    """Tipo de carburante: gasolina 95 o 98 (E5), diésel (gasóleo A), diésel premium o GLP (autogás)."""
 
-    Cada valor coincide con el nombre del atributo de precio en `Gasolinera`,
-    así `gasolinera.precio(Combustible.DIESEL)` sabe qué campo leer.
-    Al usarlo como parámetro de una tool, la IA verá la lista de opciones válidas.
-    """
+    # Este docstring lo lee la IA (va en el esquema de las tools), por eso es para ella.
+    # Nota para programadores: cada valor coincide con el nombre del atributo de precio
+    # en `Gasolinera`, así `gasolinera.precio(Combustible.DIESEL)` sabe qué campo leer.
 
     GASOLINA_95 = "gasolina_95"
     GASOLINA_98 = "gasolina_98"
@@ -76,38 +75,38 @@ class Provincia(ModeloAPI):
     # La API escribe mal la clave ("IDPovincia", sin la r) en este listado,
     # pero bien en otros. AliasChoices acepta cualquiera de las dos.
     id: str = Field(validation_alias=AliasChoices("IDPovincia", "IDProvincia"))
-    nombre: str = Field(alias="Provincia")
-    comunidad: str = Field(alias="CCAA")
+    nombre: str = Field(validation_alias="Provincia")
+    comunidad: str = Field(validation_alias="CCAA")
 
 
 class Municipio(ModeloAPI):
     """Un municipio (endpoint Listados/MunicipiosPorProvincia)."""
 
-    id: str = Field(alias="IDMunicipio")
-    nombre: str = Field(alias="Municipio")
-    provincia: str = Field(alias="Provincia")
+    id: str = Field(validation_alias="IDMunicipio")
+    nombre: str = Field(validation_alias="Municipio")
+    provincia: str = Field(validation_alias="Provincia")
 
 
 class Gasolinera(ModeloAPI):
     """Una estación de servicio con sus precios."""
 
-    id: str = Field(alias="IDEESS")
-    rotulo: str = Field(alias="Rótulo")  # marca: Repsol, Cepsa, BALLENOIL...
-    direccion: str = Field(alias="Dirección")
-    codigo_postal: str = Field(alias="C.P.")
-    localidad: str = Field(alias="Localidad")
-    municipio: str = Field(alias="Municipio")
-    provincia: str = Field(alias="Provincia")
-    horario: str = Field(alias="Horario")
-    latitud: Coordenada = Field(alias="Latitud")
-    longitud: Coordenada = Field(alias="Longitud (WGS84)")
+    id: str = Field(validation_alias="IDEESS")
+    rotulo: str = Field(validation_alias="Rótulo")  # marca: Repsol, Cepsa, BALLENOIL...
+    direccion: str = Field(validation_alias="Dirección")
+    codigo_postal: str = Field(validation_alias="C.P.")
+    localidad: str = Field(validation_alias="Localidad")
+    municipio: str = Field(validation_alias="Municipio")
+    provincia: str = Field(validation_alias="Provincia")
+    horario: str = Field(validation_alias="Horario")
+    latitud: Coordenada = Field(validation_alias="Latitud")
+    longitud: Coordenada = Field(validation_alias="Longitud (WGS84)")
 
     # Precios en €/litro. None = esa gasolinera no vende ese carburante.
-    gasolina_95: Precio = Field(default=None, alias="Precio Gasolina 95 E5")
-    gasolina_98: Precio = Field(default=None, alias="Precio Gasolina 98 E5")
-    diesel: Precio = Field(default=None, alias="Precio Gasoleo A")
-    diesel_premium: Precio = Field(default=None, alias="Precio Gasoleo Premium")
-    glp: Precio = Field(default=None, alias="Precio Gases licuados del petróleo")
+    gasolina_95: Precio = Field(default=None, validation_alias="Precio Gasolina 95 E5")
+    gasolina_98: Precio = Field(default=None, validation_alias="Precio Gasolina 98 E5")
+    diesel: Precio = Field(default=None, validation_alias="Precio Gasoleo A")
+    diesel_premium: Precio = Field(default=None, validation_alias="Precio Gasoleo Premium")
+    glp: Precio = Field(default=None, validation_alias="Precio Gases licuados del petróleo")
 
     def precio(self, combustible: Combustible) -> float | None:
         """Devuelve el precio del carburante indicado, o None si no lo vende."""
@@ -117,9 +116,9 @@ class Gasolinera(ModeloAPI):
 class RespuestaPrecios(ModeloAPI):
     """Respuesta completa de los endpoints EstacionesTerrestres/*."""
 
-    fecha: datetime = Field(alias="Fecha")
-    gasolineras: list[Gasolinera] = Field(alias="ListaEESSPrecio")
-    resultado: str = Field(alias="ResultadoConsulta")
+    fecha: datetime = Field(validation_alias="Fecha")
+    gasolineras: list[Gasolinera] = Field(validation_alias="ListaEESSPrecio")
+    resultado: str = Field(validation_alias="ResultadoConsulta")
 
     @field_validator("fecha", mode="before")
     @classmethod

@@ -8,9 +8,9 @@ import re
 import unicodedata
 from collections.abc import Iterable
 from datetime import datetime
-from typing import TypeVar
+from typing import Self, TypeVar
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from mcp_gasolineras.cliente_api import ClienteCarburantes
 from mcp_gasolineras.modelos import Combustible, Gasolinera, Municipio, Provincia
@@ -25,16 +25,55 @@ class LugarNoEncontrado(Exception):
     """No existe una provincia o municipio con ese nombre."""
 
 
+# ---------------------------------------------------------------------------
+# Modelos de SALIDA: lo que devolvemos a la IA.
+# Son distintos de los modelos de la API (modelos.py): sin alias raros y solo
+# con los datos útiles para la respuesta.
+# ---------------------------------------------------------------------------
+class GasolineraEncontrada(BaseModel):
+    """Una gasolinera del resultado, con el precio del carburante buscado."""
+
+    model_config = ConfigDict(frozen=True)
+
+    precio: float = Field(description="Precio del carburante buscado, en €/litro.")
+    rotulo: str = Field(description="Marca o nombre de la gasolinera.")
+    direccion: str
+    codigo_postal: str
+    municipio: str
+    horario: str
+    latitud: float
+    longitud: float
+
+    @classmethod
+    def desde(cls, gasolinera: Gasolinera, combustible: Combustible) -> Self:
+        """Crea el resultado a partir de una Gasolinera de la API."""
+        precio = gasolinera.precio(combustible)
+        if precio is None:
+            raise ValueError(f"La gasolinera {gasolinera.id} no vende {combustible.value}")
+        return cls(
+            precio=precio,
+            rotulo=gasolinera.rotulo,
+            direccion=gasolinera.direccion,
+            codigo_postal=gasolinera.codigo_postal,
+            municipio=gasolinera.municipio,
+            horario=gasolinera.horario,
+            latitud=gasolinera.latitud,
+            longitud=gasolinera.longitud,
+        )
+
+
 class ResultadoBusqueda(BaseModel):
     """Lo que devolvemos al buscar las gasolineras más baratas."""
 
     model_config = ConfigDict(frozen=True)
 
-    zona: str  # p. ej. "Madrid (MADRID)" o "provincia de MADRID"
+    zona: str = Field(description="Municipio o provincia donde se ha buscado.")
     combustible: Combustible
-    actualizado: datetime  # cuándo actualizó el Ministerio los precios
-    total_gasolineras: int  # cuántas venden ese carburante en la zona
-    gasolineras: list[Gasolinera]  # las más baratas, ordenadas de menor a mayor precio
+    actualizado: datetime = Field(description="Cuándo actualizó el Ministerio estos precios.")
+    total_gasolineras: int = Field(description="Cuántas gasolineras de la zona venden este carburante.")
+    gasolineras: list[GasolineraEncontrada] = Field(
+        description="Las más baratas, ordenadas de menor a mayor precio."
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -163,5 +202,5 @@ class ServicioGasolineras:
             combustible=combustible,
             actualizado=respuesta.fecha,
             total_gasolineras=len(ordenadas),
-            gasolineras=ordenadas[:limite],
+            gasolineras=[GasolineraEncontrada.desde(g, combustible) for g in ordenadas[:limite]],
         )
