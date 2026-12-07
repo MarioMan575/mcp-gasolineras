@@ -43,12 +43,18 @@ class ClienteCarburantes:
             provincias = await cliente.obtener_provincias()
     """
 
-    def __init__(self, timeout: float = 30.0) -> None:
+    def __init__(
+        self,
+        timeout: float = 30.0,
+        transport: httpx.AsyncBaseTransport | None = None,
+    ) -> None:
         # Un único cliente httpx para todas las peticiones: reutiliza la conexión.
+        # `transport` solo se usa en los tests: permite sustituir la red por una API falsa.
         self._http = httpx.AsyncClient(
             base_url=URL_BASE,
             timeout=timeout,
             verify=_contexto_tls(),
+            transport=transport,
         )
 
     # --- Context manager: permite "async with" y garantiza cerrar la conexión ---
