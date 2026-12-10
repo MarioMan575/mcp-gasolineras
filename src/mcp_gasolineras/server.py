@@ -1,6 +1,9 @@
 """Servidor MCP de precios de carburantes en España.
 
-Capa MCP: define lo que ve la IA (tools) y delega todo el trabajo en `ServicioGasolineras`.
+Capa MCP: define lo que ve la IA y delega todo el trabajo en `ServicioGasolineras`.
+  - Tools: acciones que la IA decide ejecutar.
+  - Resources: datos que el cliente o la IA pueden leer, identificados por una URI.
+  - Prompts: plantillas de conversación que el usuario elige en el cliente.
 """
 
 from collections.abc import AsyncIterator
@@ -8,7 +11,7 @@ from contextlib import asynccontextmanager
 from typing import Annotated
 
 from mcp.server.mcpserver import Context, MCPServer
-from mcp.server.mcpserver.exceptions import ToolError
+from mcp.server.mcpserver.exceptions import ResourceError, ResourceNotFoundError, ToolError
 from mcp_types import ToolAnnotations
 from pydantic import Field
 
@@ -100,6 +103,76 @@ async def comparar_precios(
         return await servicio.comparar(combustible, provincia, municipio)
     except (LugarNoEncontrado, ErrorAPI) as e:
         raise ToolError(str(e)) from e
+
+
+# ---------------------------------------------------------------------------
+# Resources: datos de solo lectura, cada uno con su URI (como una "dirección").
+# ---------------------------------------------------------------------------
+DESCRIPCION_COMBUSTIBLES = {
+    Combustible.GASOLINA_95: "Gasolina sin plomo 95 octanos (E5). La más habitual en turismos.",
+    Combustible.GASOLINA_98: "Gasolina sin plomo 98 octanos (E5). Para motores de altas prestaciones.",
+    Combustible.DIESEL: "Gasóleo A. El diésel normal de los turismos.",
+    Combustible.DIESEL_PREMIUM: "Gasóleo A con aditivos. Más caro que el diésel normal.",
+    Combustible.GLP: "Gas licuado del petróleo (autogás). Para vehículos adaptados.",
+}
+
+
+# Resource ESTÁTICO: URI fija, sin parámetros. No necesita la API.
+@mcp.resource(
+    "gasolineras://combustibles",
+    title="Carburantes disponibles",
+    description="Carburantes que admiten las tools, con su código y una descripción.",
+    mime_type="application/json",
+)
+def combustibles() -> list[dict[str, str]]:
+    # Lo que no es texto se convierte a JSON automáticamente.
+    return [
+        {"codigo": c.value, "descripcion": DESCRIPCION_COMBUSTIBLES[c]} for c in Combustible
+    ]
+
+
+# Resource PLANTILLA: {provincia} es una variable de la URI, que llega como parámetro.
+# Ejemplo de URI concreta: gasolineras://provincias/Madrid/municipios
+@mcp.resource(
+    "gasolineras://provincias/{provincia}/municipios",
+    title="Municipios de una provincia",
+    description="Nombres oficiales de los municipios de una provincia española.",
+    mime_type="application/json",
+)
+async def municipios_de_provincia(provincia: str, ctx: Context) -> list[str]:
+    servicio: ServicioGasolineras = ctx.request_context.lifespan_context
+    try:
+        prov = await servicio.buscar_provincia(provincia)
+        return [m.nombre for m in await servicio.municipios(prov.id)]
+    except LugarNoEncontrado as e:
+        raise ResourceNotFoundError(str(e)) from e
+    except ErrorAPI as e:
+        raise ResourceError(str(e)) from e
+
+
+# ---------------------------------------------------------------------------
+# Prompts: plantillas que el USUARIO elige en el cliente (por ejemplo, en el menú
+# "+" de Claude Desktop). Devuelven el mensaje con el que empieza la conversación.
+# ---------------------------------------------------------------------------
+@mcp.prompt(title="Planificar dónde repostar")
+def planificar_repostaje(
+    provincia: Annotated[str, Field(description="Provincia donde vas a repostar.")],
+    municipio: Annotated[str, Field(description="Municipio donde estás o vives.")],
+    combustible: Annotated[
+        Combustible, Field(description="Carburante: gasolina_95, gasolina_98, diesel, diesel_premium o glp.")
+    ] = Combustible.DIESEL,
+) -> str:
+    """Pide a la IA un plan para repostar barato cerca de un municipio."""
+    return (
+        f"Quiero repostar {combustible.value} cerca de {municipio} ({provincia}) "
+        "al mejor precio.\n\n"
+        "1. Usa la tool `gasolineras_mas_baratas` para ver las 5 más baratas de mi municipio.\n"
+        "2. Usa la tool `comparar_precios` para ver si compensa ir a otro municipio de la provincia.\n"
+        "3. Recomiéndame una gasolinera concreta, con dirección y horario, y dime cuánto "
+        "ahorro llenando el depósito.\n\n"
+        "Indica la fecha de actualización de los precios y no inventes datos que no "
+        "devuelvan las tools."
+    )
 
 
 def main() -> None:
