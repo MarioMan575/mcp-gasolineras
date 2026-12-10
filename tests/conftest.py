@@ -10,7 +10,7 @@ from collections.abc import AsyncIterator, Callable
 import httpx
 import pytest
 
-from mcp_gasolineras.cliente_api import ClienteCarburantes
+from mcp_gasolineras.cliente_api import VARIABLE_URL, ClienteCarburantes
 
 
 # ---------------------------------------------------------------------------
@@ -103,6 +103,16 @@ class ApiFalsa:
 # ---------------------------------------------------------------------------
 # Fixtures: objetos que pytest crea y entrega a los tests que los piden por nombre
 # ---------------------------------------------------------------------------
+@pytest.fixture(autouse=True)
+def sin_url_personalizada(monkeypatch: pytest.MonkeyPatch) -> None:
+    """autouse: se aplica a TODOS los tests sin pedirla.
+
+    Borra GASOLINERAS_API_URL durante cada test, para que una variable de entorno
+    del ordenador no cambie el resultado de los tests.
+    """
+    monkeypatch.delenv(VARIABLE_URL, raising=False)
+
+
 @pytest.fixture
 def api_falsa() -> ApiFalsa:
     return ApiFalsa()

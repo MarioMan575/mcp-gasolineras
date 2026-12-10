@@ -4,6 +4,7 @@
 No sabe nada de MCP ni toma decisiones (filtrar, ordenar...): eso es de `servicio.py`.
 """
 
+import os
 import ssl
 from types import TracebackType
 from typing import Self, TypeVar
@@ -16,7 +17,17 @@ from mcp_gasolineras.modelos import Municipio, Provincia, RespuestaPrecios
 # "M" representa Provincia o Municipio: así _validar_lista devuelve el tipo correcto.
 M = TypeVar("M", Provincia, Municipio)
 
-URL_BASE = "https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes"
+# Dirección de la API. En diciembre de 2026 el Ministerio dejó de responder en
+# sedeaplicaciones.minetur.gob.es (503) y otros proyectos usan esta nueva dirección,
+# con las mismas rutas y el mismo JSON. Se puede cambiar sin tocar el código con la
+# variable de entorno GASOLINERAS_API_URL.
+URL_POR_DEFECTO = "https://energia.serviciosmin.gob.es/ServiciosRESTCarburantes/PreciosCarburantes"
+VARIABLE_URL = "GASOLINERAS_API_URL"
+
+
+def url_api() -> str:
+    """URL de la API: la de la variable de entorno si existe; si no, la de por defecto."""
+    return os.environ.get(VARIABLE_URL, URL_POR_DEFECTO).rstrip("/")
 
 
 class ErrorAPI(Exception):
@@ -47,11 +58,13 @@ class ClienteCarburantes:
         self,
         timeout: float = 30.0,
         transport: httpx.AsyncBaseTransport | None = None,
+        url_base: str | None = None,
     ) -> None:
         # Un único cliente httpx para todas las peticiones: reutiliza la conexión.
         # `transport` solo se usa en los tests: permite sustituir la red por una API falsa.
+        self.url_base = url_base or url_api()
         self._http = httpx.AsyncClient(
-            base_url=URL_BASE,
+            base_url=self.url_base,
             timeout=timeout,
             verify=_contexto_tls(),
             transport=transport,

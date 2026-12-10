@@ -3,9 +3,39 @@
 import httpx
 import pytest
 
-from mcp_gasolineras.cliente_api import ClienteCarburantes, ErrorAPI
+from mcp_gasolineras.cliente_api import (
+    URL_POR_DEFECTO,
+    VARIABLE_URL,
+    ClienteCarburantes,
+    ErrorAPI,
+)
 
 from conftest import ApiFalsa
+
+
+# --- URL configurable ---
+async def test_url_por_defecto() -> None:
+    async with ClienteCarburantes() as cliente:
+        assert cliente.url_base == URL_POR_DEFECTO
+
+
+async def test_url_desde_variable_de_entorno(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(VARIABLE_URL, "https://otra-api.example/Carburantes/")
+    async with ClienteCarburantes() as cliente:
+        assert cliente.url_base == "https://otra-api.example/Carburantes"  # sin "/" final
+
+
+async def test_peticion_usa_la_url_configurada(monkeypatch: pytest.MonkeyPatch) -> None:
+    pedidas: list[str] = []
+
+    def apuntar(request: httpx.Request) -> httpx.Response:
+        pedidas.append(str(request.url))
+        return httpx.Response(200, json=[])
+
+    monkeypatch.setenv(VARIABLE_URL, "https://otra-api.example/Carburantes")
+    async with ClienteCarburantes(transport=httpx.MockTransport(apuntar)) as cliente:
+        await cliente.obtener_provincias()
+    assert pedidas == ["https://otra-api.example/Carburantes/Listados/Provincias/"]
 
 
 async def test_obtener_provincias(cliente: ClienteCarburantes) -> None:
