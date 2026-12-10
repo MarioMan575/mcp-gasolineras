@@ -25,14 +25,31 @@ def servidor(
     return server.mcp
 
 
-async def test_la_tool_esta_registrada(servidor: MCPServer) -> None:
+async def test_las_tools_estan_registradas(servidor: MCPServer) -> None:
     async with Client(servidor) as cliente:
-        tools = (await cliente.list_tools()).tools
+        tools = {t.name: t for t in (await cliente.list_tools()).tools}
 
-    assert [t.name for t in tools] == ["gasolineras_mas_baratas"]
-    tool = tools[0]
-    assert tool.annotations is not None and tool.annotations.read_only_hint is True
-    assert tool.input_schema["required"] == ["combustible", "provincia"]
+    assert set(tools) == {"gasolineras_mas_baratas", "comparar_precios"}
+    assert all(t.annotations is not None and t.annotations.read_only_hint for t in tools.values())
+    assert tools["gasolineras_mas_baratas"].input_schema["required"] == ["combustible", "provincia"]
+    assert tools["comparar_precios"].input_schema["required"] == [
+        "combustible",
+        "provincia",
+        "municipio",
+    ]
+
+
+async def test_comparar_precios(servidor: MCPServer) -> None:
+    async with Client(servidor) as cliente:
+        res = await cliente.call_tool(
+            "comparar_precios",
+            {"combustible": "diesel", "provincia": "Madrid", "municipio": "las rozas"},
+        )
+
+    assert not res.is_error
+    assert res.structured_content is not None
+    assert res.structured_content["ahorro_deposito"] == 8.65
+    assert res.structured_content["mas_barata_provincia"]["rotulo"] == "LA MAS BARATA"
 
 
 async def test_llamada_correcta(servidor: MCPServer) -> None:

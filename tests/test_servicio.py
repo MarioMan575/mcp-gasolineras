@@ -8,6 +8,7 @@ from mcp_gasolineras.servicio import (
     LugarNoEncontrado,
     ServicioGasolineras,
     buscar_por_nombre,
+    calcular_estadisticas,
     normalizar,
     ordenar_por_precio,
     variantes_nombre,
@@ -110,3 +111,43 @@ async def test_cache_de_listados(cliente: ClienteCarburantes, api_falsa: ApiFals
     assert api_falsa.peticiones.count("/Listados/Provincias/") == 1
     assert api_falsa.peticiones.count("/Listados/MunicipiosPorProvincia/28") == 1
     assert api_falsa.peticiones.count("/EstacionesTerrestres/FiltroMunicipio/4400") == 2
+
+
+# --- Comparación municipio / provincia ---
+def test_calcular_estadisticas() -> None:
+    gasolineras = [
+        Gasolinera.model_validate(gasolinera_json("1", "A", "X", diesel="1,4")),
+        Gasolinera.model_validate(gasolinera_json("2", "B", "X", diesel="1,6")),
+        Gasolinera.model_validate(gasolinera_json("3", "SIN DIESEL", "X", gasolina_95="1,3")),
+    ]
+    stats = calcular_estadisticas("X", gasolineras, Combustible.DIESEL)
+    assert stats is not None
+    assert (stats.gasolineras, stats.minimo, stats.media, stats.maximo) == (2, 1.4, 1.5, 1.6)
+
+
+def test_calcular_estadisticas_sin_datos() -> None:
+    assert calcular_estadisticas("X", [], Combustible.DIESEL) is None
+
+
+async def test_comparar_municipio_con_provincia(cliente: ClienteCarburantes) -> None:
+    servicio = ServicioGasolineras(cliente)
+    c = await servicio.comparar(Combustible.DIESEL, "Madrid", "Las Rozas")
+
+    assert c.municipio is not None
+    assert (c.municipio.minimo, c.municipio.media, c.municipio.maximo) == (1.459, 1.572, 1.699)
+    assert (c.provincia.minimo, c.provincia.media) == (1.399, 1.529)
+    assert c.mas_barata_provincia.rotulo == "LA MAS BARATA"
+    assert c.ahorro_deposito == pytest.approx(8.65)  # (1,572 - 1,399) * 50 litros
+
+
+async def test_comparar_municipio_sin_gasolineras(cliente: ClienteCarburantes) -> None:
+    servicio = ServicioGasolineras(cliente)
+    c = await servicio.comparar(Combustible.DIESEL, "Madrid", "Madrid")
+    assert c.municipio is None
+    assert c.ahorro_deposito is None
+
+
+async def test_comparar_carburante_que_nadie_vende(cliente: ClienteCarburantes) -> None:
+    servicio = ServicioGasolineras(cliente)
+    with pytest.raises(LugarNoEncontrado, match="glp"):
+        await servicio.comparar(Combustible.GLP, "Madrid", "Las Rozas")

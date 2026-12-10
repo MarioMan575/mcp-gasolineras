@@ -3,8 +3,10 @@
 Usa `ClienteCarburantes` para obtener datos, pero no sabe nada de HTTP ni de MCP.
 """
 
+import asyncio
 import difflib
 import re
+import statistics
 import unicodedata
 from collections.abc import Iterable
 from datetime import datetime
@@ -16,6 +18,7 @@ from mcp_gasolineras.cliente_api import ClienteCarburantes
 from mcp_gasolineras.modelos import Combustible, Gasolinera, Municipio, Provincia
 
 LIMITE_MAXIMO = 20
+LITROS_DEPOSITO = 50  # depósito típico de un turismo, para calcular el ahorro
 
 # "Lugar" es Provincia o Municipio: buscar_por_nombre devuelve el mismo tipo que recibe.
 Lugar = TypeVar("Lugar", Provincia, Municipio)
@@ -73,6 +76,40 @@ class ResultadoBusqueda(BaseModel):
     total_gasolineras: int = Field(description="Cuántas gasolineras de la zona venden este carburante.")
     gasolineras: list[GasolineraEncontrada] = Field(
         description="Las más baratas, ordenadas de menor a mayor precio."
+    )
+
+
+class EstadisticasZona(BaseModel):
+    """Resumen de precios de un carburante en una zona."""
+
+    model_config = ConfigDict(frozen=True)
+
+    zona: str
+    gasolineras: int = Field(description="Cuántas gasolineras venden este carburante en la zona.")
+    minimo: float = Field(description="Precio más barato, en €/litro.")
+    media: float = Field(description="Precio medio, en €/litro.")
+    maximo: float = Field(description="Precio más caro, en €/litro.")
+
+
+class ComparacionPrecios(BaseModel):
+    """Precios de un municipio comparados con los de toda su provincia."""
+
+    model_config = ConfigDict(frozen=True)
+
+    combustible: Combustible
+    actualizado: datetime = Field(description="Cuándo actualizó el Ministerio estos precios.")
+    municipio: EstadisticasZona | None = Field(
+        description="Estadísticas del municipio. None si allí nadie vende este carburante."
+    )
+    provincia: EstadisticasZona
+    mas_barata_provincia: GasolineraEncontrada = Field(
+        description="La gasolinera más barata de toda la provincia."
+    )
+    ahorro_deposito: float | None = Field(
+        description=(
+            f"Euros que se ahorran llenando {LITROS_DEPOSITO} litros en la más barata de la "
+            "provincia en vez de a precio medio del municipio. None si no hay datos del municipio."
+        )
     )
 
 
@@ -147,6 +184,22 @@ def ordenar_por_precio(
     return sorted(con_precio, key=lambda g: g.precio(combustible))
 
 
+def calcular_estadisticas(
+    zona: str, gasolineras: Iterable[Gasolinera], combustible: Combustible
+) -> EstadisticasZona | None:
+    """Mínimo, media y máximo del carburante. None si ninguna gasolinera lo vende."""
+    precios = [p for g in gasolineras if (p := g.precio(combustible)) is not None]
+    if not precios:
+        return None
+    return EstadisticasZona(
+        zona=zona,
+        gasolineras=len(precios),
+        minimo=min(precios),
+        media=round(statistics.mean(precios), 3),
+        maximo=max(precios),
+    )
+
+
 # ---------------------------------------------------------------------------
 # Servicio (usa la API a través del cliente)
 # ---------------------------------------------------------------------------
@@ -203,4 +256,41 @@ class ServicioGasolineras:
             actualizado=respuesta.fecha,
             total_gasolineras=len(ordenadas),
             gasolineras=[GasolineraEncontrada.desde(g, combustible) for g in ordenadas[:limite]],
+        )
+
+    async def comparar(
+        self, combustible: Combustible, provincia: str, municipio: str
+    ) -> ComparacionPrecios:
+        """Compara los precios de un municipio con los de toda su provincia."""
+        muni = await self.buscar_municipio(municipio, provincia)
+        prov = await self.buscar_provincia(provincia)
+
+        # Las dos peticiones son independientes: las lanzamos a la vez en lugar de una
+        # detrás de otra. asyncio.gather espera a que terminen ambas.
+        precios_muni, precios_prov = await asyncio.gather(
+            self._cliente.precios_por_municipio(muni.id),
+            self._cliente.precios_por_provincia(prov.id),
+        )
+
+        stats_prov = calcular_estadisticas(
+            f"provincia de {prov.nombre}", precios_prov.gasolineras, combustible
+        )
+        if stats_prov is None:
+            raise LugarNoEncontrado(
+                f"Ninguna gasolinera de la provincia de {prov.nombre} vende {combustible.value}."
+            )
+        stats_muni = calcular_estadisticas(muni.nombre, precios_muni.gasolineras, combustible)
+        mas_barata = ordenar_por_precio(precios_prov.gasolineras, combustible)[0]
+
+        ahorro = None
+        if stats_muni is not None:
+            ahorro = round((stats_muni.media - stats_prov.minimo) * LITROS_DEPOSITO, 2)
+
+        return ComparacionPrecios(
+            combustible=combustible,
+            actualizado=precios_prov.fecha,
+            municipio=stats_muni,
+            provincia=stats_prov,
+            mas_barata_provincia=GasolineraEncontrada.desde(mas_barata, combustible),
+            ahorro_deposito=ahorro,
         )
