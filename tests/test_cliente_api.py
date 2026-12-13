@@ -2,6 +2,7 @@
 
 import httpx
 import pytest
+from conftest import ApiFalsa
 
 from mcp_gasolineras.cliente_api import (
     URL_POR_DEFECTO,
@@ -9,8 +10,6 @@ from mcp_gasolineras.cliente_api import (
     ClienteCarburantes,
     ErrorAPI,
 )
-
-from conftest import ApiFalsa
 
 
 # --- URL configurable ---
@@ -66,7 +65,9 @@ async def test_error_http_se_convierte_en_error_api() -> None:
 
 
 async def test_respuesta_que_no_es_json() -> None:
-    async with cliente_que_responde(httpx.Response(200, text="<html>mantenimiento</html>")) as cliente:
+    async with cliente_que_responde(
+        httpx.Response(200, text="<html>mantenimiento</html>")
+    ) as cliente:
         with pytest.raises(ErrorAPI):
             await cliente.obtener_provincias()
 

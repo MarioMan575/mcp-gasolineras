@@ -110,7 +110,9 @@ class ClienteCarburantes:
         except httpx.TimeoutException as e:
             raise ErrorAPI("La API del Ministerio no ha respondido a tiempo.") from e
         except httpx.HTTPStatusError as e:
-            raise ErrorAPI(f"La API del Ministerio respondió con error {e.response.status_code}.") from e
+            raise ErrorAPI(
+                f"La API del Ministerio respondió con error {e.response.status_code}."
+            ) from e
         except (httpx.HTTPError, ValueError) as e:  # ValueError: la respuesta no era JSON
             raise ErrorAPI(f"No se pudo consultar la API del Ministerio: {e}") from e
 

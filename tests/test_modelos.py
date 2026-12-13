@@ -3,6 +3,7 @@
 from datetime import datetime
 
 import pytest
+from conftest import gasolinera_json, respuesta_precios
 from pydantic import ValidationError
 
 from mcp_gasolineras.modelos import (
@@ -12,8 +13,6 @@ from mcp_gasolineras.modelos import (
     RespuestaPrecios,
     _numero_es,
 )
-
-from conftest import gasolinera_json, respuesta_precios
 
 
 @pytest.mark.parametrize(
@@ -61,7 +60,9 @@ def test_cada_combustible_corresponde_a_un_campo(combustible: Combustible) -> No
 
 
 def test_precio_devuelve_el_carburante_pedido() -> None:
-    g = Gasolinera.model_validate(gasolinera_json("7", "X", "Madrid", diesel="1,459", gasolina_95="1,399"))
+    g = Gasolinera.model_validate(
+        gasolinera_json("7", "X", "Madrid", diesel="1,459", gasolina_95="1,399")
+    )
     assert g.precio(Combustible.DIESEL) == 1.459
     assert g.precio(Combustible.GASOLINA_95) == 1.399
     assert g.precio(Combustible.GLP) is None

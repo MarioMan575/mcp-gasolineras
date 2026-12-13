@@ -1,16 +1,22 @@
 """Tests de server.py: la tool tal como la ve un cliente MCP (en memoria, con la API falsa)."""
 
-from collections.abc import Callable
-
 import json
+from collections.abc import Callable
 
 import pytest
 from mcp import Client
 from mcp.server.mcpserver import MCPServer
 from mcp.shared.exceptions import MCPError
+from mcp_types import TextContent, TextResourceContents
 
 from mcp_gasolineras import server
 from mcp_gasolineras.cliente_api import ClienteCarburantes
+
+
+def texto(contenido: object) -> str:
+    """Devuelve el texto de un contenido MCP (falla si es imagen, audio, etc.)."""
+    assert isinstance(contenido, TextContent | TextResourceContents)
+    return contenido.text
 
 
 @pytest.fixture
@@ -77,7 +83,7 @@ async def test_lugar_inexistente_devuelve_error_legible(servidor: MCPServer) -> 
         )
 
     assert res.is_error
-    assert "Alcalá de Henares" in res.content[0].text  # la sugerencia llega a la IA
+    assert "Alcalá de Henares" in texto(res.content[0])  # la sugerencia llega a la IA
 
 
 async def test_combustible_invalido(servidor: MCPServer) -> None:
@@ -96,14 +102,16 @@ async def test_resources_registrados(servidor: MCPServer) -> None:
         plantillas = (await cliente.list_resource_templates()).resource_templates
 
     assert [str(r.uri) for r in estaticos] == ["gasolineras://combustibles"]
-    assert [t.uri_template for t in plantillas] == ["gasolineras://provincias/{provincia}/municipios"]
+    assert [t.uri_template for t in plantillas] == [
+        "gasolineras://provincias/{provincia}/municipios"
+    ]
 
 
 async def test_leer_combustibles(servidor: MCPServer) -> None:
     async with Client(servidor) as cliente:
         res = await cliente.read_resource("gasolineras://combustibles")
 
-    datos = json.loads(res.contents[0].text)
+    datos = json.loads(texto(res.contents[0]))
     assert [d["codigo"] for d in datos] == [
         "gasolina_95",
         "gasolina_98",
@@ -117,7 +125,7 @@ async def test_leer_municipios_de_provincia(servidor: MCPServer) -> None:
     async with Client(servidor) as cliente:
         res = await cliente.read_resource("gasolineras://provincias/madrid/municipios")
 
-    municipios = json.loads(res.contents[0].text)
+    municipios = json.loads(texto(res.contents[0]))
     assert "Rozas de Madrid (Las)" in municipios
     assert len(municipios) == 5
 
@@ -148,5 +156,5 @@ async def test_prompt_genera_el_mensaje(servidor: MCPServer) -> None:
     assert len(res.messages) == 1
     mensaje = res.messages[0]
     assert mensaje.role == "user"
-    assert "gasolina_95 cerca de Las Rozas (Madrid)" in mensaje.content.text
-    assert "comparar_precios" in mensaje.content.text  # guía a la IA hacia nuestras tools
+    assert "gasolina_95 cerca de Las Rozas (Madrid)" in texto(mensaje.content)
+    assert "comparar_precios" in texto(mensaje.content)  # guía a la IA hacia nuestras tools

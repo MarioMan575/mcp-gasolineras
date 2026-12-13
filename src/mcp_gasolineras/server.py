@@ -8,7 +8,7 @@ Capa MCP: define lo que ve la IA y delega todo el trabajo en `ServicioGasolinera
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import Annotated
+from typing import Annotated, Any
 
 from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.mcpserver.exceptions import ResourceError, ResourceNotFoundError, ToolError
@@ -30,6 +30,10 @@ ParamProvincia = Annotated[
     str, Field(description="Provincia española, p. ej. 'Madrid', 'Barcelona', 'A Coruña'.")
 ]
 SOLO_LECTURA = ToolAnnotations(read_only_hint=True, open_world_hint=True)
+
+# Context es genérico: Context[lo que devuelve el lifespan, tipo de petición].
+# Así pyright sabe que ctx.request_context.lifespan_context es un ServicioGasolineras.
+Ctx = Context[ServicioGasolineras, Any]
 
 
 # 1. Ciclo de vida: se ejecuta UNA vez al arrancar el servidor (antes del yield)
@@ -57,26 +61,28 @@ mcp = MCPServer(
 #      open_world = consulta un servicio externo (la API del Ministerio).
 #    - Annotated[..., Field(description=...)]: la descripción de cada parámetro
 #      que verá la IA. Field(ge=1, le=20) además valida el rango.
-#    - ctx: Context lo rellena el SDK automáticamente; la IA no lo ve.
+#    - ctx: Ctx (un Context) lo rellena el SDK automáticamente; la IA no lo ve.
 @mcp.tool(annotations=SOLO_LECTURA)
 async def gasolineras_mas_baratas(
-    ctx: Context,
+    ctx: Ctx,
     combustible: Combustible,
     provincia: ParamProvincia,
     municipio: Annotated[
         str | None,
-        Field(description="Municipio dentro de la provincia. Si se omite, busca en toda la provincia."),
+        Field(
+            description="Municipio dentro de la provincia. Si se omite, busca en toda la provincia."
+        ),
     ] = None,
     limite: Annotated[
         int, Field(ge=1, le=LIMITE_MAXIMO, description="Cuántas gasolineras devolver.")
     ] = 5,
 ) -> ResultadoBusqueda:
-    """Devuelve las gasolineras más baratas para un carburante en un municipio o provincia de España.
+    """Devuelve las gasolineras más baratas de un carburante en un municipio o provincia española.
 
     Los resultados van ordenados de menor a mayor precio (€/litro) e incluyen
     dirección, horario y coordenadas. Usa datos oficiales actualizados varias veces al día.
     """
-    servicio: ServicioGasolineras = ctx.request_context.lifespan_context
+    servicio = ctx.request_context.lifespan_context
     try:
         return await servicio.mas_baratas(combustible, provincia, municipio, limite)
     except (LugarNoEncontrado, ErrorAPI) as e:
@@ -87,10 +93,12 @@ async def gasolineras_mas_baratas(
 
 @mcp.tool(annotations=SOLO_LECTURA)
 async def comparar_precios(
-    ctx: Context,
+    ctx: Ctx,
     combustible: Combustible,
     provincia: ParamProvincia,
-    municipio: Annotated[str, Field(description="Municipio que se quiere comparar con su provincia.")],
+    municipio: Annotated[
+        str, Field(description="Municipio que se quiere comparar con su provincia.")
+    ],
 ) -> ComparacionPrecios:
     """Compara los precios de un carburante en un municipio con los de toda su provincia.
 
@@ -98,7 +106,7 @@ async def comparar_precios(
     provincia y cuánto se ahorraría llenando un depósito allí. Útil para responder
     "¿merece la pena ir a repostar a otro pueblo?".
     """
-    servicio: ServicioGasolineras = ctx.request_context.lifespan_context
+    servicio = ctx.request_context.lifespan_context
     try:
         return await servicio.comparar(combustible, provincia, municipio)
     except (LugarNoEncontrado, ErrorAPI) as e:
@@ -110,7 +118,7 @@ async def comparar_precios(
 # ---------------------------------------------------------------------------
 DESCRIPCION_COMBUSTIBLES = {
     Combustible.GASOLINA_95: "Gasolina sin plomo 95 octanos (E5). La más habitual en turismos.",
-    Combustible.GASOLINA_98: "Gasolina sin plomo 98 octanos (E5). Para motores de altas prestaciones.",
+    Combustible.GASOLINA_98: "Gasolina sin plomo 98 octanos (E5). Para motores potentes.",
     Combustible.DIESEL: "Gasóleo A. El diésel normal de los turismos.",
     Combustible.DIESEL_PREMIUM: "Gasóleo A con aditivos. Más caro que el diésel normal.",
     Combustible.GLP: "Gas licuado del petróleo (autogás). Para vehículos adaptados.",
@@ -126,9 +134,7 @@ DESCRIPCION_COMBUSTIBLES = {
 )
 def combustibles() -> list[dict[str, str]]:
     # Lo que no es texto se convierte a JSON automáticamente.
-    return [
-        {"codigo": c.value, "descripcion": DESCRIPCION_COMBUSTIBLES[c]} for c in Combustible
-    ]
+    return [{"codigo": c.value, "descripcion": DESCRIPCION_COMBUSTIBLES[c]} for c in Combustible]
 
 
 # Resource PLANTILLA: {provincia} es una variable de la URI, que llega como parámetro.
@@ -139,8 +145,8 @@ def combustibles() -> list[dict[str, str]]:
     description="Nombres oficiales de los municipios de una provincia española.",
     mime_type="application/json",
 )
-async def municipios_de_provincia(provincia: str, ctx: Context) -> list[str]:
-    servicio: ServicioGasolineras = ctx.request_context.lifespan_context
+async def municipios_de_provincia(provincia: str, ctx: Ctx) -> list[str]:
+    servicio = ctx.request_context.lifespan_context
     try:
         prov = await servicio.buscar_provincia(provincia)
         return [m.nombre for m in await servicio.municipios(prov.id)]
@@ -159,7 +165,8 @@ def planificar_repostaje(
     provincia: Annotated[str, Field(description="Provincia donde vas a repostar.")],
     municipio: Annotated[str, Field(description="Municipio donde estás o vives.")],
     combustible: Annotated[
-        Combustible, Field(description="Carburante: gasolina_95, gasolina_98, diesel, diesel_premium o glp.")
+        Combustible,
+        Field(description="Carburante: gasolina_95, gasolina_98, diesel, diesel_premium o glp."),
     ] = Combustible.DIESEL,
 ) -> str:
     """Pide a la IA un plan para repostar barato cerca de un municipio."""
@@ -167,7 +174,8 @@ def planificar_repostaje(
         f"Quiero repostar {combustible.value} cerca de {municipio} ({provincia}) "
         "al mejor precio.\n\n"
         "1. Usa la tool `gasolineras_mas_baratas` para ver las 5 más baratas de mi municipio.\n"
-        "2. Usa la tool `comparar_precios` para ver si compensa ir a otro municipio de la provincia.\n"
+        "2. Usa la tool `comparar_precios` para ver si compensa ir a otro municipio "
+        "de la provincia.\n"
         "3. Recomiéndame una gasolinera concreta, con dirección y horario, y dime cuánto "
         "ahorro llenando el depósito.\n\n"
         "Indica la fecha de actualización de los precios y no inventes datos que no "

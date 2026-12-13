@@ -73,7 +73,9 @@ class ResultadoBusqueda(BaseModel):
     zona: str = Field(description="Municipio o provincia donde se ha buscado.")
     combustible: Combustible
     actualizado: datetime = Field(description="Cuándo actualizó el Ministerio estos precios.")
-    total_gasolineras: int = Field(description="Cuántas gasolineras de la zona venden este carburante.")
+    total_gasolineras: int = Field(
+        description="Cuántas gasolineras de la zona venden este carburante."
+    )
     gasolineras: list[GasolineraEncontrada] = Field(
         description="Las más baratas, ordenadas de menor a mayor precio."
     )
@@ -117,7 +119,10 @@ class ComparacionPrecios(BaseModel):
 # Funciones puras (sin red): fáciles de probar con tests
 # ---------------------------------------------------------------------------
 def normalizar(texto: str) -> str:
-    """Quita tildes, pasa a minúsculas y une espacios: "  Alcalá  de HENARES" -> "alcala de henares"."""
+    """Quita tildes, pasa a minúsculas y une espacios.
+
+    Ejemplo: "  Alcalá  de HENARES" -> "alcala de henares".
+    """
     sin_tildes = "".join(
         c for c in unicodedata.normalize("NFD", texto) if unicodedata.category(c) != "Mn"
     )
@@ -180,8 +185,9 @@ def ordenar_por_precio(
     gasolineras: Iterable[Gasolinera], combustible: Combustible
 ) -> list[Gasolinera]:
     """Gasolineras que venden ese carburante, de la más barata a la más cara."""
-    con_precio = [g for g in gasolineras if g.precio(combustible) is not None]
-    return sorted(con_precio, key=lambda g: g.precio(combustible))
+    # Parejas (precio, gasolinera) solo si hay precio: así pyright sabe que no es None.
+    con_precio = [(p, g) for g in gasolineras if (p := g.precio(combustible)) is not None]
+    return [g for _, g in sorted(con_precio, key=lambda par: par[0])]
 
 
 def calcular_estadisticas(
@@ -237,7 +243,7 @@ class ServicioGasolineras:
         municipio: str | None = None,
         limite: int = 5,
     ) -> ResultadoBusqueda:
-        """Las gasolineras más baratas de un municipio, o de toda la provincia si no se indica municipio."""
+        """Las gasolineras más baratas de un municipio, o de la provincia si no hay municipio."""
         limite = max(1, min(limite, LIMITE_MAXIMO))
 
         if municipio:

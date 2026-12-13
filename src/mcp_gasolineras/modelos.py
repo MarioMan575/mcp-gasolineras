@@ -20,12 +20,16 @@ from pydantic import AliasChoices, BaseModel, BeforeValidator, ConfigDict, Field
 # ---------------------------------------------------------------------------
 def _numero_es(valor: object) -> float | None:
     """Convierte "1,559" en 1.559 y "" en None (la gasolinera no vende ese carburante)."""
+    if valor is None:
+        return None
     if isinstance(valor, str):
         valor = valor.strip()
         if valor == "":
             return None
         return float(valor.replace(",", "."))
-    return valor  # ya es un número (o None): lo dejamos tal cual
+    if isinstance(valor, int | float):
+        return float(valor)  # ya es un número
+    raise ValueError(f"No es un número: {valor!r}")
 
 
 # Tipos reutilizables: "un float que antes de validarse pasa por _numero_es".
@@ -37,7 +41,7 @@ Coordenada = Annotated[float, BeforeValidator(_numero_es)]
 # Tipos de carburante
 # ---------------------------------------------------------------------------
 class Combustible(StrEnum):
-    """Tipo de carburante: gasolina 95 o 98 (E5), diésel (gasóleo A), diésel premium o GLP (autogás)."""
+    """Tipo de carburante: gasolina 95 o 98 (E5), diésel (gasóleo A), diésel premium o GLP."""
 
     # Este docstring lo lee la IA (va en el esquema de las tools), por eso es para ella.
     # Nota para programadores: cada valor coincide con el nombre del atributo de precio

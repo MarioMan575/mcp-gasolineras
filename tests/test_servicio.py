@@ -1,6 +1,7 @@
 """Tests de servicio.py: búsqueda por nombre, ordenación, caché y resultado final."""
 
 import pytest
+from conftest import MUNICIPIOS_MADRID, ApiFalsa, gasolinera_json
 
 from mcp_gasolineras.cliente_api import ClienteCarburantes
 from mcp_gasolineras.modelos import Combustible, Gasolinera, Municipio
@@ -13,8 +14,6 @@ from mcp_gasolineras.servicio import (
     ordenar_por_precio,
     variantes_nombre,
 )
-
-from conftest import MUNICIPIOS_MADRID, ApiFalsa, gasolinera_json
 
 MUNICIPIOS = [Municipio.model_validate(m) for m in MUNICIPIOS_MADRID]
 

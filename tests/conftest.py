@@ -43,15 +43,40 @@ def gasolinera_json(
 
 PROVINCIAS = [
     {"IDPovincia": "28", "IDCCAA": "13", "Provincia": "MADRID", "CCAA": "Madrid"},
-    {"IDPovincia": "46", "IDCCAA": "10", "Provincia": "VALENCIA / VALÈNCIA", "CCAA": "Comunidad Valenciana"},
+    {
+        "IDPovincia": "46",
+        "IDCCAA": "10",
+        "Provincia": "VALENCIA / VALÈNCIA",
+        "CCAA": "Comunidad Valenciana",
+    },
 ]
 
 MUNICIPIOS_MADRID = [
     {"IDMunicipio": "4354", "IDProvincia": "28", "Municipio": "Madrid", "Provincia": "MADRID"},
-    {"IDMunicipio": "4400", "IDProvincia": "28", "Municipio": "Rozas de Madrid (Las)", "Provincia": "MADRID"},
-    {"IDMunicipio": "4280", "IDProvincia": "28", "Municipio": "Alcalá de Henares", "Provincia": "MADRID"},
-    {"IDMunicipio": "4500", "IDProvincia": "28", "Municipio": "San Fernando de Henares", "Provincia": "MADRID"},
-    {"IDMunicipio": "4510", "IDProvincia": "28", "Municipio": "San Sebastián de los Reyes", "Provincia": "MADRID"},
+    {
+        "IDMunicipio": "4400",
+        "IDProvincia": "28",
+        "Municipio": "Rozas de Madrid (Las)",
+        "Provincia": "MADRID",
+    },
+    {
+        "IDMunicipio": "4280",
+        "IDProvincia": "28",
+        "Municipio": "Alcalá de Henares",
+        "Provincia": "MADRID",
+    },
+    {
+        "IDMunicipio": "4500",
+        "IDProvincia": "28",
+        "Municipio": "San Fernando de Henares",
+        "Provincia": "MADRID",
+    },
+    {
+        "IDMunicipio": "4510",
+        "IDProvincia": "28",
+        "Municipio": "San Sebastián de los Reyes",
+        "Provincia": "MADRID",
+    },
 ]
 
 GASOLINERAS_LAS_ROZAS = [
