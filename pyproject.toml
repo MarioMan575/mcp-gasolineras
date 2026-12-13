@@ -1,8 +1,10 @@
 [project]
 name = "mcp-gasolineras"
 version = "0.1.0"
-description = ""
+description = "Servidor MCP con los precios oficiales de los carburantes en las gasolineras de España."
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [
     { name = "Mario Manzanares", email = "mario.manzanares@alumnos.upm.es" }
 ]
