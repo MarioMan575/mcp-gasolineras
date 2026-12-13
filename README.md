@@ -68,7 +68,7 @@ Claude Desktop ──stdio (JSON-RPC)──▶ server.py ──▶ servicio.py �
 Requisitos: Python 3.11 o superior y [uv](https://docs.astral.sh/uv/).
 
 ```bash
-git clone https://github.com/<tu-usuario>/mcp-gasolineras.git
+git clone https://github.com/MarioMan575/mcp-gasolineras.git
 cd mcp-gasolineras
 uv sync
 ```
