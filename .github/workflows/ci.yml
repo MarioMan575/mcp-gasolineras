@@ -1,0 +1,53 @@
+# CI: en cada push o pull request a main, GitHub lanza una máquina Linux limpia,
+# instala el proyecto con uv y comprueba calidad (ruff + pyright) y tests (pytest).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+# Si subes otro push mientras la CI anterior sigue en marcha, se cancela la vieja.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  calidad:
+    name: Lint y tipos
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+        with:
+          enable-cache: true
+      - name: Instalar dependencias
+        run: uv sync --locked
+      - name: Ruff (lint)
+        run: uv run ruff check
+      - name: Ruff (formato)
+        run: uv run ruff format --check
+      - name: Pyright (tipos)
+        run: uv run pyright
+
+  tests:
+    name: Tests (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+        with:
+          python-version: ${{ matrix.python }}
+          enable-cache: true
+      - name: Instalar dependencias
+        run: uv sync --locked
+      - name: Pytest
+        run: uv run pytest -v

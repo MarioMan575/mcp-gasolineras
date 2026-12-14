@@ -1,5 +1,9 @@
 # ⛽ mcp-gasolineras
 
+[![CI](https://github.com/MarioMan575/mcp-gasolineras/actions/workflows/ci.yml/badge.svg)](https://github.com/MarioMan575/mcp-gasolineras/actions/workflows/ci.yml)
+![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-blue)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+
 Servidor **MCP (Model Context Protocol)** que permite a un asistente de IA, como Claude,
 consultar los **precios oficiales de los carburantes** en las gasolineras de España.
 
