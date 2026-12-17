@@ -4,6 +4,7 @@ import json
 from collections.abc import Callable
 
 import pytest
+from conftest import ApiFalsa
 from mcp import Client
 from mcp.server.mcpserver import MCPServer
 from mcp.shared.exceptions import MCPError
@@ -158,3 +159,17 @@ async def test_prompt_genera_el_mensaje(servidor: MCPServer) -> None:
     assert mensaje.role == "user"
     assert "gasolina_95 cerca de Las Rozas (Madrid)" in texto(mensaje.content)
     assert "comparar_precios" in texto(mensaje.content)  # guía a la IA hacia nuestras tools
+
+
+async def test_api_sin_precios_llega_clara_a_la_ia(
+    servidor: MCPServer, api_falsa: ApiFalsa
+) -> None:
+    api_falsa.sin_precios = True
+    async with Client(servidor) as cliente:
+        res = await cliente.call_tool(
+            "comparar_precios",
+            {"combustible": "diesel", "provincia": "Madrid", "municipio": "Las Rozas"},
+        )
+
+    assert res.is_error
+    assert "no está devolviendo precios" in texto(res.content[0])

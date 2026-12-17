@@ -3,7 +3,7 @@
 import pytest
 from conftest import MUNICIPIOS_MADRID, ApiFalsa, gasolinera_json
 
-from mcp_gasolineras.cliente_api import ClienteCarburantes
+from mcp_gasolineras.cliente_api import ClienteCarburantes, ErrorAPI
 from mcp_gasolineras.modelos import Combustible, Gasolinera, Municipio
 from mcp_gasolineras.servicio import (
     LugarNoEncontrado,
@@ -150,3 +150,23 @@ async def test_comparar_carburante_que_nadie_vende(cliente: ClienteCarburantes) 
     servicio = ServicioGasolineras(cliente)
     with pytest.raises(LugarNoEncontrado, match="glp"):
         await servicio.comparar(Combustible.GLP, "Madrid", "Las Rozas")
+
+
+# --- La API responde "OK" pero sin precios (avería real de diciembre de 2026) ---
+@pytest.mark.parametrize("municipio", [None, "Las Rozas"])
+async def test_api_sin_precios_en_busqueda(
+    cliente: ClienteCarburantes, api_falsa: ApiFalsa, municipio: str | None
+) -> None:
+    api_falsa.sin_precios = True
+    servicio = ServicioGasolineras(cliente)
+    with pytest.raises(ErrorAPI, match="no está devolviendo precios"):
+        await servicio.mas_baratas(Combustible.DIESEL, "Madrid", municipio)
+
+
+async def test_api_sin_precios_en_comparacion(
+    cliente: ClienteCarburantes, api_falsa: ApiFalsa
+) -> None:
+    api_falsa.sin_precios = True
+    servicio = ServicioGasolineras(cliente)
+    with pytest.raises(ErrorAPI, match="no está devolviendo precios"):
+        await servicio.comparar(Combustible.DIESEL, "Madrid", "Las Rozas")

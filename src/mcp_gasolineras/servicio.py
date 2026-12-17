@@ -14,8 +14,20 @@ from typing import Self, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from mcp_gasolineras.cliente_api import ClienteCarburantes
-from mcp_gasolineras.modelos import Combustible, Gasolinera, Municipio, Provincia
+from mcp_gasolineras.cliente_api import ClienteCarburantes, ErrorAPI
+from mcp_gasolineras.modelos import (
+    Combustible,
+    Gasolinera,
+    Municipio,
+    Provincia,
+    RespuestaPrecios,
+)
+
+MENSAJE_SIN_PRECIOS = (
+    "La API del Ministerio responde, pero ahora mismo no está devolviendo precios "
+    "(lista de gasolineras vacía). Es un problema temporal del servicio oficial; "
+    "prueba de nuevo más tarde."
+)
 
 LIMITE_MAXIMO = 20
 LITROS_DEPOSITO = 50  # depósito típico de un turismo, para calcular el ahorro
@@ -236,6 +248,17 @@ class ServicioGasolineras:
         prov = await self.buscar_provincia(provincia)
         return buscar_por_nombre(nombre, await self.municipios(prov.id))
 
+    async def _precios_provincia(self, id_provincia: str) -> RespuestaPrecios:
+        """Precios de una provincia. Una lista vacía significa que la API falla.
+
+        Un municipio pequeño puede no tener gasolineras, pero una provincia siempre
+        tiene muchas. Si llega vacía, el problema es del servicio oficial.
+        """
+        respuesta = await self._cliente.precios_por_provincia(id_provincia)
+        if not respuesta.gasolineras:
+            raise ErrorAPI(MENSAJE_SIN_PRECIOS)
+        return respuesta
+
     async def mas_baratas(
         self,
         combustible: Combustible,
@@ -250,9 +273,14 @@ class ServicioGasolineras:
             muni = await self.buscar_municipio(municipio, provincia)
             respuesta = await self._cliente.precios_por_municipio(muni.id)
             zona = f"{muni.nombre} ({muni.provincia})"
+            if not respuesta.gasolineras:
+                # ¿El municipio no tiene gasolineras o la API falla? Lo comprueba
+                # la provincia: si también está vacía, lanza ErrorAPI.
+                prov = await self.buscar_provincia(provincia)
+                await self._precios_provincia(prov.id)
         else:
             prov = await self.buscar_provincia(provincia)
-            respuesta = await self._cliente.precios_por_provincia(prov.id)
+            respuesta = await self._precios_provincia(prov.id)
             zona = f"provincia de {prov.nombre}"
 
         ordenadas = ordenar_por_precio(respuesta.gasolineras, combustible)
@@ -275,7 +303,7 @@ class ServicioGasolineras:
         # detrás de otra. asyncio.gather espera a que terminen ambas.
         precios_muni, precios_prov = await asyncio.gather(
             self._cliente.precios_por_municipio(muni.id),
-            self._cliente.precios_por_provincia(prov.id),
+            self._precios_provincia(prov.id),
         )
 
         stats_prov = calcular_estadisticas(

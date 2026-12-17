@@ -109,10 +109,14 @@ class ApiFalsa:
 
     def __init__(self) -> None:
         self.peticiones: list[str] = []
+        # True = imita la avería real de la API: responde "OK" pero sin gasolineras.
+        self.sin_precios = False
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         ruta = request.url.path.removeprefix("/ServiciosRESTCarburantes/PreciosCarburantes")
         self.peticiones.append(ruta)
+        if self.sin_precios and ruta.startswith("/EstacionesTerrestres/"):
+            return httpx.Response(200, json=respuesta_precios([]))
         respuestas: dict[str, object] = {
             "/Listados/Provincias/": PROVINCIAS,
             "/Listados/MunicipiosPorProvincia/28": MUNICIPIOS_MADRID,
