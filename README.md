@@ -108,7 +108,7 @@ uv run mcp dev src/mcp_gasolineras/server.py
 ## Desarrollo
 
 ```bash
-uv run pytest          # 60 tests, sin conexión a internet (API simulada con httpx.MockTransport)
+uv run pytest          # tests, sin conexión a internet (API simulada con httpx.MockTransport)
 uv run ruff check      # lint
 uv run ruff format     # formato
 uv run pyright         # comprobación de tipos

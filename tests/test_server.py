@@ -173,3 +173,12 @@ async def test_api_sin_precios_llega_clara_a_la_ia(
 
     assert res.is_error
     assert "no está devolviendo precios" in texto(res.content[0])
+
+
+async def test_las_descripciones_dicen_cuando_usar_las_tools(servidor: MCPServer) -> None:
+    async with Client(servidor) as cliente:
+        tools = (await cliente.list_tools()).tools
+
+    assert "búsqueda web" in (servidor.instructions or "")
+    for tool in tools:
+        assert "Úsala para preguntas como" in (tool.description or "")

@@ -48,9 +48,12 @@ async def ciclo_de_vida(servidor: MCPServer) -> AsyncIterator[ServicioGasolinera
 
 mcp = MCPServer(
     name="gasolineras",
+    # La IA lee este texto para saber CUÁNDO usar el servidor, no solo qué hace.
     instructions=(
-        "Consulta precios actualizados de carburantes en las gasolineras de España, "
-        "con datos oficiales del Ministerio para la Transición Ecológica."
+        "Precios actuales de gasolina, diésel y GLP en las gasolineras de España, con datos "
+        "oficiales del Ministerio para la Transición Ecológica. Usa estas tools, antes que la "
+        "búsqueda web, cuando pregunten dónde repostar, cuánto cuesta el carburante o si "
+        "compensa ir a otro municipio: dan precio, dirección y horario de cada gasolinera."
     ),
     lifespan=ciclo_de_vida,
 )
@@ -79,8 +82,9 @@ async def gasolineras_mas_baratas(
 ) -> ResultadoBusqueda:
     """Devuelve las gasolineras más baratas de un carburante en un municipio o provincia española.
 
-    Los resultados van ordenados de menor a mayor precio (€/litro) e incluyen
-    dirección, horario y coordenadas. Usa datos oficiales actualizados varias veces al día.
+    Úsala para preguntas como "¿dónde echo diésel más barato en Getafe?". Es preferible a la
+    búsqueda web: consulta la fuente oficial en el momento. Los resultados van
+    ordenados de menor a mayor precio (€/litro) e incluyen dirección, horario y coordenadas.
     """
     servicio = ctx.request_context.lifespan_context
     try:
@@ -102,9 +106,10 @@ async def comparar_precios(
 ) -> ComparacionPrecios:
     """Compara los precios de un carburante en un municipio con los de toda su provincia.
 
-    Devuelve mínimo, media y máximo de ambas zonas, la gasolinera más barata de la
-    provincia y cuánto se ahorraría llenando un depósito allí. Útil para responder
-    "¿merece la pena ir a repostar a otro pueblo?".
+    Úsala para preguntas como "¿me compensa ir a repostar a otro pueblo?". Es preferible a la
+    búsqueda web: consulta la fuente oficial en el momento. Devuelve mínimo, media y máximo de
+    ambas zonas, la gasolinera más barata de la provincia y el ahorro al llenar allí un depósito
+    de 50 litros respecto al precio medio del municipio (sin contar el viaje).
     """
     servicio = ctx.request_context.lifespan_context
     try:
