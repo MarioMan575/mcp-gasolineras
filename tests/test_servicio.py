@@ -1,11 +1,19 @@
 """Tests de servicio.py: búsqueda por nombre, ordenación, caché y resultado final."""
 
+import httpx
 import pytest
-from conftest import MUNICIPIOS_MADRID, ApiFalsa, gasolinera_json
+from conftest import (
+    MUNICIPIOS_MADRID,
+    PROVINCIAS,
+    ApiFalsa,
+    gasolinera_json,
+    respuesta_precios,
+)
 
 from mcp_gasolineras.cliente_api import ClienteCarburantes, ErrorAPI
 from mcp_gasolineras.modelos import Combustible, Gasolinera, Municipio
 from mcp_gasolineras.servicio import (
+    LIMITE_MAXIMO,
     GasolineraEncontrada,
     LugarNoEncontrado,
     ServicioGasolineras,
@@ -89,9 +97,36 @@ async def test_mas_baratas_en_toda_la_provincia(cliente: ClienteCarburantes) -> 
     assert r.gasolineras[0].rotulo == "LA MAS BARATA"
 
 
-async def test_limite_se_ajusta_al_maximo(cliente: ClienteCarburantes) -> None:
+@pytest.mark.parametrize(
+    ("limite", "devueltas"),
+    [
+        (-1, 1),  # por debajo del mínimo: se ajusta a 1
+        (0, 1),
+        (1, 1),
+        (LIMITE_MAXIMO, LIMITE_MAXIMO),
+        (LIMITE_MAXIMO + 1, LIMITE_MAXIMO),  # por encima del máximo: se recorta
+    ],
+)
+async def test_limite_se_ajusta_al_rango_permitido(limite: int, devueltas: int) -> None:
+    # Más gasolineras que el máximo: si no, el recorte no se notaría.
+    total = LIMITE_MAXIMO + 5
+    muchas = [gasolinera_json(str(i), f"G{i}", "Madrid", diesel="1,5") for i in range(total)]
+
+    def responder(request: httpx.Request) -> httpx.Response:
+        es_listado = "/Listados/" in request.url.path
+        return httpx.Response(200, json=PROVINCIAS if es_listado else respuesta_precios(muchas))
+
+    async with ClienteCarburantes(transport=httpx.MockTransport(responder)) as cliente:
+        servicio = ServicioGasolineras(cliente)
+        r = await servicio.mas_baratas(Combustible.DIESEL, "Madrid", limite=limite)
+
+    assert len(r.gasolineras) == devueltas
+    assert r.total_gasolineras == total  # el total no se recorta
+
+
+async def test_limite_mayor_que_las_disponibles(cliente: ClienteCarburantes) -> None:
     servicio = ServicioGasolineras(cliente)
-    r = await servicio.mas_baratas(Combustible.GASOLINA_95, "Madrid", "Las Rozas", limite=999)
+    r = await servicio.mas_baratas(Combustible.GASOLINA_95, "Madrid", "Las Rozas", limite=10)
     assert len(r.gasolineras) == 3  # todas las que venden gasolina 95
 
 
