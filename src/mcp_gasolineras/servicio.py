@@ -119,7 +119,14 @@ class ComparacionPrecios(BaseModel):
     mas_barata_provincia: GasolineraEncontrada = Field(
         description="La gasolinera más barata de toda la provincia."
     )
-    ahorro_deposito: float | None = Field(
+    ahorro_vs_minimo: float | None = Field(
+        description=(
+            f"Euros que se ahorran llenando {LITROS_DEPOSITO} litros en la más barata de la "
+            "provincia en vez de en la más barata del municipio. Es el dato que indica si compensa "
+            "ir a otro municipio (sin contar el viaje). None si no hay datos del municipio."
+        )
+    )
+    ahorro_vs_media: float | None = Field(
         description=(
             f"Euros que se ahorran llenando {LITROS_DEPOSITO} litros en la más barata de la "
             "provincia en vez de a precio medio del municipio. None si no hay datos del municipio."
@@ -316,9 +323,10 @@ class ServicioGasolineras:
         stats_muni = calcular_estadisticas(muni.nombre, precios_muni.gasolineras, combustible)
         mas_barata = ordenar_por_precio(precios_prov.gasolineras, combustible)[0]
 
-        ahorro = None
+        ahorro_vs_minimo = ahorro_vs_media = None
         if stats_muni is not None:
-            ahorro = round((stats_muni.media - stats_prov.minimo) * LITROS_DEPOSITO, 2)
+            ahorro_vs_minimo = round((stats_muni.minimo - stats_prov.minimo) * LITROS_DEPOSITO, 2)
+            ahorro_vs_media = round((stats_muni.media - stats_prov.minimo) * LITROS_DEPOSITO, 2)
 
         return ComparacionPrecios(
             combustible=combustible,
@@ -326,5 +334,6 @@ class ServicioGasolineras:
             municipio=stats_muni,
             provincia=stats_prov,
             mas_barata_provincia=GasolineraEncontrada.desde(mas_barata, combustible),
-            ahorro_deposito=ahorro,
+            ahorro_vs_minimo=ahorro_vs_minimo,
+            ahorro_vs_media=ahorro_vs_media,
         )

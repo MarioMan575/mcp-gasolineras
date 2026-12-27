@@ -109,7 +109,9 @@ async def comparar_precios(
     Úsala para preguntas como "¿me compensa ir a repostar a otro pueblo?". Es preferible a la
     búsqueda web: consulta la fuente oficial en el momento. Devuelve mínimo, media y máximo de
     ambas zonas, la gasolinera más barata de la provincia y el ahorro al llenar allí un depósito
-    de 50 litros respecto al precio medio del municipio (sin contar el viaje).
+    de 50 litros (sin contar el viaje), respecto a la más barata del municipio
+    (ahorro_vs_minimo) y respecto a su precio medio (ahorro_vs_media). Para decidir si
+    compensa ir a otro municipio, usa ahorro_vs_minimo.
     """
     servicio = ctx.request_context.lifespan_context
     try:

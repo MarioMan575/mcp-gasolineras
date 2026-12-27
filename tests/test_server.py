@@ -3,6 +3,7 @@
 import json
 from collections.abc import Callable
 
+import httpx
 import pytest
 from conftest import ApiFalsa
 from mcp import Client
@@ -58,7 +59,8 @@ async def test_comparar_precios(servidor: MCPServer) -> None:
 
     assert not res.is_error
     assert res.structured_content is not None
-    assert res.structured_content["ahorro_deposito"] == 8.65
+    assert res.structured_content["ahorro_vs_minimo"] == 3.0
+    assert res.structured_content["ahorro_vs_media"] == 8.65
     assert res.structured_content["mas_barata_provincia"]["rotulo"] == "LA MAS BARATA"
 
 
@@ -135,6 +137,14 @@ async def test_provincia_inexistente_en_resource(servidor: MCPServer) -> None:
     async with Client(servidor) as cliente:
         with pytest.raises(MCPError, match="MADRID"):  # el mensaje trae la sugerencia
             await cliente.read_resource("gasolineras://provincias/Madriz/municipios")
+
+
+async def test_resource_con_la_api_caida(monkeypatch: pytest.MonkeyPatch) -> None:
+    caida = httpx.MockTransport(lambda request: httpx.Response(503))
+    monkeypatch.setattr(server, "ClienteCarburantes", lambda: ClienteCarburantes(transport=caida))
+    async with Client(server.mcp) as cliente:
+        with pytest.raises(MCPError):
+            await cliente.read_resource("gasolineras://provincias/Madrid/municipios")
 
 
 # --- Prompts ---

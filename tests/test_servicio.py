@@ -6,6 +6,7 @@ from conftest import MUNICIPIOS_MADRID, ApiFalsa, gasolinera_json
 from mcp_gasolineras.cliente_api import ClienteCarburantes, ErrorAPI
 from mcp_gasolineras.modelos import Combustible, Gasolinera, Municipio
 from mcp_gasolineras.servicio import (
+    GasolineraEncontrada,
     LugarNoEncontrado,
     ServicioGasolineras,
     buscar_por_nombre,
@@ -136,14 +137,16 @@ async def test_comparar_municipio_con_provincia(cliente: ClienteCarburantes) -> 
     assert (c.municipio.minimo, c.municipio.media, c.municipio.maximo) == (1.459, 1.572, 1.699)
     assert (c.provincia.minimo, c.provincia.media) == (1.399, 1.529)
     assert c.mas_barata_provincia.rotulo == "LA MAS BARATA"
-    assert c.ahorro_deposito == pytest.approx(8.65)  # (1,572 - 1,399) * 50 litros
+    assert c.ahorro_vs_minimo == pytest.approx(3.0)  # (1,459 - 1,399) * 50 litros
+    assert c.ahorro_vs_media == pytest.approx(8.65)  # (1,572 - 1,399) * 50 litros
 
 
 async def test_comparar_municipio_sin_gasolineras(cliente: ClienteCarburantes) -> None:
     servicio = ServicioGasolineras(cliente)
     c = await servicio.comparar(Combustible.DIESEL, "Madrid", "Madrid")
     assert c.municipio is None
-    assert c.ahorro_deposito is None
+    assert c.ahorro_vs_minimo is None
+    assert c.ahorro_vs_media is None
 
 
 async def test_comparar_carburante_que_nadie_vende(cliente: ClienteCarburantes) -> None:
@@ -170,3 +173,9 @@ async def test_api_sin_precios_en_comparacion(
     servicio = ServicioGasolineras(cliente)
     with pytest.raises(ErrorAPI, match="no está devolviendo precios"):
         await servicio.comparar(Combustible.DIESEL, "Madrid", "Las Rozas")
+
+
+def test_gasolinera_encontrada_exige_que_venda_el_carburante() -> None:
+    sin_diesel = Gasolinera.model_validate(gasolinera_json("9", "X", "Madrid", gasolina_95="1,5"))
+    with pytest.raises(ValueError, match="no vende diesel"):
+        GasolineraEncontrada.desde(sin_diesel, Combustible.DIESEL)
