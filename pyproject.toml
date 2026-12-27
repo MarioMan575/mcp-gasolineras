@@ -26,6 +26,15 @@ testpaths = ["tests"]
 asyncio_mode = "auto"                         # los tests "async def" se ejecutan solos
 asyncio_default_fixture_loop_scope = "function"
 
+[tool.coverage.run]
+source = ["mcp_gasolineras"]
+branch = true                                 # mide también los caminos de cada "if"
+
+[tool.coverage.report]
+fail_under = 90                               # la CI falla si la cobertura baja del 90 %
+show_missing = true
+exclude_also = ["if __name__ == .__main__.:"]
+
 [tool.ruff]
 line-length = 100
 target-version = "py311"
@@ -53,5 +62,6 @@ dev = [
     "pyright>=1.1.414",
     "pytest>=9.2.0",
     "pytest-asyncio>=1.5.0",
+    "pytest-cov>=7.1.0",
     "ruff>=0.17.7",
 ]

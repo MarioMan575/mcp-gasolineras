@@ -20,10 +20,14 @@ los precios de todas las gasolineras del país.
 
 Con el servidor conectado a Claude Desktop puedes preguntar:
 
-> *¿Dónde echo diésel más barato en Las Rozas? ¿Me compensa ir a otro pueblo de Madrid?*
+> *¿Dónde echo diésel más barato en Getafe? ¿Me compensa ir a otro pueblo de Madrid?*
 
 Claude decide usar las tools del servidor, recibe datos reales y responde con la
-gasolinera concreta, su dirección, su horario y cuánto ahorras llenando el depósito.
+gasolinera concreta, su dirección, su horario y cuánto ahorras llenando el depósito:
+
+![Respuesta de Claude Desktop con las gasolineras más baratas de Getafe y el ahorro de ir a Fuenlabrada](docs/ejemplo-claude.png)
+
+<sub>Respuesta real del 25 de diciembre de 2026 (fragmento).</sub>
 
 ## Qué ofrece el servidor
 
@@ -109,18 +113,34 @@ uv run mcp dev src/mcp_gasolineras/server.py
 
 ```bash
 uv run pytest          # tests, sin conexión a internet (API simulada con httpx.MockTransport)
+uv run pytest --cov    # tests con informe de cobertura (mínimo exigido: 90 %)
 uv run ruff check      # lint
 uv run ruff format     # formato
 uv run pyright         # comprobación de tipos
 ```
 
 Los tests cubren cada capa por separado: modelos, cliente HTTP (incluidos timeouts y errores
-503), lógica de negocio y el servidor MCP completo usando un cliente MCP en memoria.
+503), lógica de negocio y el servidor MCP completo usando un cliente MCP en memoria. Un test de
+extremo a extremo arranca además el servidor como proceso real por stdio, igual que Claude Desktop.
+
+### CI/CD
+
+| Workflow | Cuándo se ejecuta | Qué hace |
+|---|---|---|
+| [CI](.github/workflows/ci.yml) | En cada push o pull request a `main` | Lint, formato, tipos y tests con cobertura en Python 3.11, 3.12 y 3.13. |
+| [Release](.github/workflows/release.yml) | Al subir una etiqueta `v*` | Repite la CI, construye el paquete, comprueba que se instala y publica una *release* en GitHub. |
+
+Para publicar una versión, actualiza el número con `uv version`, haz commit y sube la etiqueta:
+
+```bash
+git tag v0.1.0
+git push origin v0.1.0
+```
 
 ## Tecnologías
 
 Python 3.11 · [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk) ·
-httpx · Pydantic v2 · pytest + pytest-asyncio · ruff · pyright · uv
+httpx · Pydantic v2 · pytest + pytest-asyncio + pytest-cov · ruff · pyright · uv · GitHub Actions
 
 ## Licencia
 

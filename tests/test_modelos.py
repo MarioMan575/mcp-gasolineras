@@ -30,6 +30,12 @@ def test_numero_es(entrada: object, esperado: float | None) -> None:
     assert _numero_es(entrada) == esperado
 
 
+@pytest.mark.parametrize("entrada", ["abc", ["1,5"]])
+def test_numero_es_rechaza_lo_que_no_es_un_numero(entrada: object) -> None:
+    with pytest.raises(ValueError):
+        _numero_es(entrada)
+
+
 def test_gasolinera_desde_json_de_la_api() -> None:
     g = Gasolinera.model_validate(gasolinera_json("7", "ALCAMPO", "Madrid", diesel="1,459"))
 

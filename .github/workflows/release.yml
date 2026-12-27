@@ -1,0 +1,44 @@
+# CD: al subir una etiqueta como v0.1.0, repite la CI y, si todo pasa,
+# construye el paquete y publica una release en GitHub con los archivos.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    name: CI
+    uses: ./.github/workflows/ci.yml
+
+  publicar:
+    name: Publicar release
+    needs: ci # solo se ejecuta si la CI termina en verde
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # necesario para crear la release
+    env:
+      ETIQUETA: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.13"
+      - name: Comprobar que la etiqueta coincide con la versión del proyecto
+        run: |
+          version="v$(uv version --short)"
+          if [ "$version" != "$ETIQUETA" ]; then
+            echo "::error::La etiqueta es $ETIQUETA, pero pyproject.toml dice $version"
+            exit 1
+          fi
+      - name: Construir el paquete
+        run: uv build
+      - name: Comprobar que el paquete se instala y se importa
+        run: uv run --isolated --no-project --with dist/*.whl python -c "import mcp_gasolineras"
+      - name: Crear la release en GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$ETIQUETA" dist/*.whl dist/*.tar.gz --verify-tag --generate-notes

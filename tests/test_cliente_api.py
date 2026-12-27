@@ -86,3 +86,16 @@ async def test_timeout_se_convierte_en_error_api() -> None:
     async with ClienteCarburantes(transport=httpx.MockTransport(tarda_demasiado)) as cliente:
         with pytest.raises(ErrorAPI, match="a tiempo"):
             await cliente.obtener_provincias()
+
+
+@pytest.mark.parametrize("cuerpo", [{"error": "x"}, [{"campo": "desconocido"}]])
+async def test_listado_con_formato_inesperado(cuerpo: object) -> None:
+    async with cliente_que_responde(httpx.Response(200, json=cuerpo)) as cliente:
+        with pytest.raises(ErrorAPI, match="listado con un formato inesperado"):
+            await cliente.obtener_provincias()
+
+
+async def test_precios_con_formato_inesperado() -> None:
+    async with cliente_que_responde(httpx.Response(200, json={"campo": "desconocido"})) as cliente:
+        with pytest.raises(ErrorAPI, match="precios con un formato inesperado"):
+            await cliente.precios_por_provincia("28")
